@@ -448,6 +448,7 @@ nav.tabs.wide{right:14px}
 .lkcard .lkth{aspect-ratio:3/4;background:var(--stage);border-radius:14px;overflow:hidden;margin-bottom:6px}.lkcard .lkth .flay{padding:8px 6px}
 .lkcard b{font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lkcard small{color:var(--mute);font-size:12.5px}
 #v-closet .grid .lkcard.new{aspect-ratio:3/4;place-content:center;justify-items:center;text-align:center;border:2px dashed var(--line);border-radius:14px}.lkcard.new span{font-size:34px;line-height:1}
+.mpick button{position:relative}.mpick .ck{position:absolute;right:4px;top:4px;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);font-style:normal;font-size:13px;display:grid;place-items:center}
 </style>
 </head>
 <body>
@@ -921,14 +922,15 @@ function drawLookSheet(){
 
 }
 function pickPiece(){
-  const mine=S.items.filter(i=>!i.wish),inLook=new Set(lookIds(LK.items));
-  $('#sheetBox').innerHTML=`<div class="rvtop"><button class="rvx" id="ppb" aria-label="Voltar">‹</button><b style="font-size:17px">Adicionar peça</b><span></span></div>
-  ${ROWS.map(([k,l,cats])=>{const L=mine.filter(i=>cats.includes(i.cat));return L.length?`<h3 class="mh">${l}</h3><div class="mpick">${L.map(i=>`<button data-pp="${esc(i.id)}" data-row="${k}" class="${inLook.has(i.id)?'on':''}"><span class="mi">${pic(i)}</span><small>${esc(i.brand||i.name||'')}</small></button>`).join('')}</div>`:''}).join('')||'<p class="note">Cadastre peças no Guarda-roupa primeiro.</p>'}`;
+  const mine=S.items.filter(i=>!i.wish),sel=new Set(lookIds(LK.items));
+  const draw=()=>{
+  $('#sheetBox').innerHTML=`<div class="rvtop"><button class="rvx" id="ppb" aria-label="Voltar">‹</button><b style="font-size:17px">Escolha as peças</b><button class="btn" id="ppok">Pronto (${sel.size})</button></div>
+  <p class="note" style="margin:0 0 6px">Toque em quantas quiser. Toque de novo para tirar.</p>
+  ${ROWS.map(([k,l,cats])=>{const L=mine.filter(i=>cats.includes(i.cat));return L.length?`<h3 class="mh">${l}</h3><div class="mpick">${L.map(i=>`<button data-pp="${esc(i.id)}" class="${sel.has(i.id)?'on':''}"><span class="mi">${pic(i)}</span>${sel.has(i.id)?'<i class="ck">✓</i>':''}<small>${esc(i.brand||i.name||'')}</small></button>`).join('')}</div>`:''}).join('')||'<p class="note">Cadastre peças no Guarda-roupa primeiro.</p>'}`;
   $('#ppb').onclick=drawLookSheet;
-  $('#sheetBox').querySelectorAll('[data-pp]').forEach(b=>b.onclick=()=>{const k=b.dataset.row,id=b.dataset.pp;
-    if(k==='acc'){const a=[LK.items.acc||[]].flat().filter(Boolean);if(!a.includes(id))a.push(id);LK.items.acc=a}else LK.items[k]=id;
-    if(k==='dress'){delete LK.items.top;delete LK.items.bottom}if(k==='top'||k==='bottom')delete LK.items.dress;
-    drawLookSheet()});
+  $('#ppok').onclick=()=>{const it={};for(const id of sel){const p=byId(id);if(!p)continue;const k=ROWS.find(r=>r[2].includes(p.cat))[0];if(k==='acc'||it[k]){it[k]=[...[it[k]||[]].flat(),id]}else it[k]=id}LK.items=it;drawLookSheet()};
+  $('#sheetBox').querySelectorAll('[data-pp]').forEach(b=>b.onclick=()=>{const id=b.dataset.pp;sel.has(id)?sel.delete(id):sel.add(id);const y=$('#sheetBox').scrollTop;draw();$('#sheetBox').scrollTop=y})};
+  draw();
 }
 /* boneca de papel: peças recortadas por cima da modelo, arrastáveis */
 const DOLL_DEF={top:{x:.5,y:.31,w:.6},coat:{x:.5,y:.34,w:.8},dress:{x:.5,y:.42,w:.62},bottom:{x:.5,y:.56,w:.5},skirt:{x:.5,y:.47,w:.52},shoes:{x:.5,y:.93,w:.5},acc:{x:.8,y:.5,w:.26}};
@@ -1217,18 +1219,21 @@ function normPiece(p,info){
   return o;
 }
 let REVIEW=[],REVIEW_SRC=null;
-async function fromOutfitPhoto(file){
+async function fromOutfitPhoto(files){
+  files=[...(files&&files.length!==undefined?files:[files])];
   const box=$('#sheetBox');
   box.innerHTML=`<h2>Recortando suas peças</h2><p id="st" class="note" style="font-size:15px">Abrindo a foto…</p>`;$('#sheet').classList.add('on');
   const status=t=>{const e=$('#st');if(e)e.textContent=t};
   try{
-    const im=await loadImg(file),photo=resize(im,1400);
+    REVIEW=[];let fi=0;
+    for(const file of files){fi++;const pre=files.length>1?`Foto ${fi} de ${files.length}: `:'';const st2=t=>status(pre+t);
+    let photo;try{photo=resize(await loadImg(file),1400)}catch(e){console.warn(e);continue}
     let pieces=[];
-    try{pieces=await segmentPhoto(photo,status)}catch(err){console.warn(err);status('O recortador não abriu neste aparelho. Vou usar só a identificação por IA.')}
-    status('Identificando cada peça…');
+    try{pieces=await segmentPhoto(photo,st2)}catch(err){console.warn(err);st2('O recortador não abriu neste aparelho.')}
+    st2('Identificando cada peça…');
     const info=await describePieces(pieces,photo);
-    REVIEW=pieces.map((p,i)=>normPiece(p,info&&info.pecas&&info.pecas[i]));REVIEW_SRC=photo;
-    for(const ex of (info&&info.extras)||[]){if(!Array.isArray(ex.caixa))continue;const c=boxCrop(photo,ex.caixa);if(c)REVIEW.push({...normPiece({kind:'box',canvas:c},ex),on:true})}
+    REVIEW.push(...pieces.map((p,i)=>({...normPiece(p,info&&info.pecas&&info.pecas[i]),src0:photo})));REVIEW_SRC=photo;
+    for(const ex of (info&&info.extras)||[]){if(!Array.isArray(ex.caixa))continue;const c=boxCrop(photo,ex.caixa);if(c)REVIEW.push({...normPiece({kind:'box',canvas:c},ex),on:true,src0:photo})}}
     if(!REVIEW.length){box.innerHTML=`<h2>Não achei peças</h2><p>Tente uma foto de corpo inteiro, com boa luz e a roupa bem visível. Você também pode cadastrar a peça com uma foto só dela.</p><div class="row"><button class="btn" id="n1">Cadastrar uma peça</button><button class="btn ghost" id="n2">Fechar</button></div>`;$('#n1').onclick=()=>openItem(null);$('#n2').onclick=closeSheet;return}
     renderReview();
     if(STANDALONE&&S.av.aiProd!==false){(async()=>{for(let i=0;i<REVIEW.length;i++){if(!$('.pc2'))break;if(TOFF[REVIEW[i].cat])await prettify(i)}})()}
@@ -1273,7 +1278,7 @@ async function prettify(i){
   if(!TOFF[p.cat]){toast('A IA grátis faz blusas, casacos, calças, saias e vestidos');return}
   if(!p.orig)p.orig={canvas:p.canvas,src:p.src,kind:p.kind};
   p.busy=true;updCard(i);
-  try{const pc=await tryOff(p.cat,REVIEW_SRC);if(pc){p.canvas=pc;p.kind='cut';p.src=pc.toDataURL('image/png');p.pretty=true}else toast('A IA não devolveu a imagem. Tente de novo.')}
+  try{const pc=await tryOff(p.cat,p.src0||REVIEW_SRC);if(pc){p.canvas=pc;p.kind='cut';p.src=pc.toDataURL('image/png');p.pretty=true}else toast('A IA não devolveu a imagem. Tente de novo.')}
   catch(e){console.warn(e);toast(/quota|GPU|queue|exceeded/i.test(String(e&&e.message))?'A IA grátis está cheia agora. Tente mais tarde.':'A IA grátis não respondeu. Tente de novo mais tarde.')}
   p.busy=false;if(!p.pretty){p.orig=null}updCard(i);
 }
@@ -1307,13 +1312,13 @@ async function saveReview(){
 function addChooser(){
   const on=S.av.aiProd!==false;
   $('#sheetBox').innerHTML=`<h2>Adicionar ao guarda-roupa</h2>
-  <label class="opt main" for="o2f"><b>📸 Foto minha vestindo</b><span>Escolha uma foto sua. Eu separo cada peça que você está usando, uma por uma, em fundo destacado, para você etiquetar (blusa, calça, saia…) e conferir antes de salvar.</span><input type="file" accept="image/*,.heic,.heif,.avif,.webp" id="o2f" hidden></label>${STANDALONE?`
+  <label class="opt main" for="o2f"><b>📸 Foto minha vestindo</b><span>Escolha uma ou várias fotos suas. Eu separo cada peça que você está usando, uma por uma, em fundo destacado, para você etiquetar (blusa, calça, saia…) e conferir antes de salvar.</span><input type="file" accept="image/*,.heic,.heif,.avif,.webp" id="o2f" multiple hidden></label>${STANDALONE?`
   <label class="aitg"><input type="checkbox" id="o2ai" ${on?'checked':''}><span class="sw2"></span><span><b>✨ Foto de produto com IA grátis</b><small>Tira a peça do corpo e mostra só a roupa, como foto de loja. Vale para blusas, casacos, calças, saias e vestidos. É um teste: pode demorar ou estar cheia.</small></span></label>`:''}
   <button class="opt" id="o1"><b>Foto de uma peça</b><span>Fotografe a roupa sozinha, no cabide ou na cama.</span></button>
   <div class="row" style="margin-top:12px"><button class="btn ghost" id="o3">Cancelar</button></div>`;
   $('#o1').onclick=()=>openItem(null);$('#o3').onclick=closeSheet;
   if($('#o2ai'))$('#o2ai').onchange=e=>{S.av.aiProd=e.target.checked;saveAv()};
-  $('#o2f').onchange=e=>{const f=e.target.files[0];if(f)fromOutfitPhoto(f)};
+  $('#o2f').onchange=e=>{const f=e.target.files;if(f&&f.length)fromOutfitPhoto(f)};
   $('#sheet').classList.add('on');
 }
 
