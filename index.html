@@ -440,6 +440,8 @@ nav.tabs.wide{right:14px}
 .mdoll .dp,.f .mdoll .dp{position:absolute;height:auto;max-height:none;border-radius:0;transform:translate(-50%,-50%);cursor:grab;touch-action:none;filter:drop-shadow(0 3px 5px rgba(0,0,0,.18))}
 .mdoll .dp.sel{outline:2px dashed var(--coral);outline-offset:2px}
 .madj{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:center;margin-top:10px;font-size:14px;color:var(--mute)}
+.vtrow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+.mdoll .mbusy{position:absolute;inset:0;display:grid;place-items:center;z-index:50;background:rgba(255,255,255,.55);padding:12px;text-align:center}.mdoll .mbusy span{background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:16px;font-weight:600;font-size:14px}
 </style>
 </head>
 <body>
@@ -875,8 +877,11 @@ function lookSheet(items,name,occasion,pos){
 function drawLookSheet(){
   const it=LK.items,pcs=lookIds(it).map(byId).filter(Boolean),M=modelSrc();
   if(!LK.mode)LK.mode=M?'model':'flat';
-  const stage=LK.mode==='model'?(M?`<div class="mdoll" id="mdoll"><img class="mbase" src="${esc(M)}" alt="Modelo" draggable="false">${dollPieces(pcs)}</div>
-    ${LK.sel&&byId(LK.sel)?`<div class="madj"><span>Tamanho</span><input type="range" id="msz" min="8" max="110" step="1" value="${Math.round(posOf(byId(LK.sel)).w*100)}"><button class="chipb" id="mfront">Para frente</button><button class="chipb" id="mreset">↺</button></div>`:'<p class="note" style="margin:8px 0 0;text-align:center">Arraste as peças para encaixar. Toque numa peça para mudar o tamanho.</p>'}`
+  const G=genOf(it),showG=G&&LK.view!=='doll'&&!LK.busy;
+  const stage=LK.mode==='model'?(M?`${showG?`<div class="mdoll"><img class="mbase" src="${esc(imgSrc(G))}" alt="Look na modelo"></div>`:`<div class="mdoll" id="mdoll"><img class="mbase" src="${esc(M)}" alt="Modelo" draggable="false">${dollPieces(pcs)}${LK.busy?`<div class="mbusy"><span>${esc(LK.busy)}</span></div>`:''}</div>`}
+    ${STANDALONE&&pcs.length?`<div class="vtrow"><button class="btn" id="vton" ${LK.busy?'disabled':''}>${G?'↻ Vestir de novo com IA':'✨ Vestir com IA grátis'}</button>${G?`<button class="chipb" id="vtview">${showG?'Ver boneca de papel':'Ver foto da IA'}</button>`:''}</div>`:''}
+    ${showG?'':`
+    ${LK.sel&&byId(LK.sel)?`<div class="madj"><span>Tamanho</span><input type="range" id="msz" min="8" max="110" step="1" value="${Math.round(posOf(byId(LK.sel)).w*100)}"><button class="chipb" id="mfront">Para frente</button><button class="chipb" id="mreset">↺</button></div>`:'<p class="note" style="margin:8px 0 0;text-align:center">Arraste as peças para encaixar. Toque numa peça para mudar o tamanho.</p>'}`}`
      :`<div class="mstage mempty"><b>Escolha uma modelo</b><p>Mande uma foto de corpo inteiro, de frente e com boa luz.</p><label class="btn">Enviar foto da modelo<input type="file" accept="image/*,.heic,.heif,.avif,.webp" id="mup" hidden></label></div>`)
     :`<div class="lkview">${flatLay(it)}</div>`;
   $('#sheetBox').innerHTML=`<div class="rvtop"><button class="rvx" id="lkx" aria-label="Fechar">✕</button><button class="btn" id="lks">Salvar look</button></div>
@@ -895,6 +900,8 @@ function drawLookSheet(){
   $('#sheetBox').querySelectorAll('[data-rmp]').forEach(b=>b.onclick=()=>{const id=b.dataset.rmp;for(const k of Object.keys(LK.items)){const v=LK.items[k];if(Array.isArray(v)){LK.items[k]=v.filter(x=>x!==id);if(!LK.items[k].length)delete LK.items[k]}else if(v===id)delete LK.items[k]}drawLookSheet()});
   $('#madd').onclick=pickPiece;
   bindDoll();
+  const vb=$('#vton');if(vb)vb.onclick=()=>freeTryOn();
+  const vv=$('#vtview');if(vv)vv.onclick=()=>{LK.view=LK.view==='doll'?'ai':'doll';drawLookSheet()};
   const up=$('#mup');if(up)up.onchange=async e=>{const f=e.target.files[0];if(f&&await setModel(f))drawLookSheet()};
 
 }
@@ -929,6 +936,31 @@ function bindDoll(){
   const sz=$('#msz');if(sz)sz.oninput=e=>{const id=LK.sel;LK.pos[id]={...(LK.pos[id]||{}),w:+e.target.value/100};const el=box.querySelector(`[data-dp="${CSS.escape(id)}"]`);if(el)el.style.width=e.target.value+'%'};
   const fr=$('#mfront');if(fr)fr.onclick=()=>{const id=LK.sel,mx=Math.max(0,...lookIds(LK.items).map(byId).filter(Boolean).map(p=>posOf(p).z));LK.pos[id]={...(LK.pos[id]||{}),z:mx+1};drawLookSheet()};
   const rs=$('#mreset');if(rs)rs.onclick=()=>{delete LK.pos[LK.sel];drawLookSheet()};
+}
+/* provador virtual grátis (Hugging Face) — teste */
+let GRADIO=null;
+async function gradio(){if(!GRADIO)GRADIO=await import('https://cdn.jsdelivr.net/npm/@gradio/client@2.9.0/dist/index.min.js');return GRADIO}
+async function garmentBlob(p){const im=await loadSrc(imgSrc(p.photo));if(!im)throw new Error('foto da peça');return toBlob(onWhite(resize(im,768),768),'image/jpeg',.9)}
+async function outBlob(o){const d=Array.isArray(o)?o[0]:o;const u=d&&(d.url||(d.path&&d.path.startsWith('http')?d.path:null)||(typeof d==='string'?d:null));if(!u)throw new Error('sem imagem');return (await fetch(u)).blob()}
+async function vtKolors(person,garm){const {Client}=await gradio();const c=await Client.connect('Kwai-Kolors/Kolors-Virtual-Try-On');const r=await c.predict('/tryon',[person,garm,0,true]);return outBlob(r.data[0])}
+async function vtIDM(person,garm,desc){const {Client}=await gradio();const c=await Client.connect('yisol/IDM-VTON');const r=await c.predict('/tryon',[{background:person,layers:[],composite:null},garm,desc,true,false,30,42]);return outBlob(r.data[0])}
+async function freeTryOn(){
+  const pcs=lookIds(LK.items).map(byId).filter(p=>p&&p.photo&&['bottom','skirt','dress','top','coat'].includes(p.cat));
+  if(!pcs.length)return toast('Esse provador veste blusas, calças, saias, vestidos e casacos');
+  const order={bottom:1,skirt:1,dress:2,top:3,coat:4};pcs.sort((a,b)=>order[a.cat]-order[b.cat]);
+  const set=t=>{LK.busy=t;LK.view='ai';if($('#lkx'))drawLookSheet()};
+  try{
+    let person=await (await fetch(modelSrc())).blob();let n=0;
+    for(const p of pcs){n++;set(`Vestindo ${n} de ${pcs.length}: ${CATS[p.cat].l.toLowerCase()}… (pode levar 1 a 3 min)`);
+      const g=await garmentBlob(p),desc=pieceDesc(p);let out=null,err=null;
+      try{out=await vtKolors(person,g)}catch(e){err=e;console.warn('kolors',e)}
+      if(!out&&['top','coat','dress'].includes(p.cat)){try{out=await vtIDM(person,g,desc)}catch(e){err=e;console.warn('idm',e)}}
+      if(!out)throw err||new Error('falhou');person=out}
+    const ref=(await ASSETS.upload(person)).id,k=lookKey(LK.items),old=S.gens[k]||[],nx=[...old,ref],drop=nx.length>3?nx.shift():null;
+    S.gens={...S.gens,[k]:nx};await put('gens',{map:S.gens});if(drop)ASSETS.delete(drop).catch(()=>{});
+    LK.busy=null;LK.view='ai';if($('#lkx'))drawLookSheet();toast('Pronto!')}
+  catch(e){console.warn(e);LK.busy=null;LK.view='doll';if($('#lkx'))drawLookSheet();
+    const m=String(e&&e.message||e);toast(/quota|GPU|queue|fila|exceeded/i.test(m)?'O provador grátis está cheio agora. Tente mais tarde.':'O provador grátis não respondeu agora. Tente de novo mais tarde.')}
 }
 const MODEL_FIXED=STANDALONE?'modelo.jpg':'';
 const modelSrc=()=>S.av.model?imgSrc(S.av.model):MODEL_FIXED;
