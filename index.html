@@ -432,6 +432,14 @@ nav.tabs.wide{right:14px}
 .mx{width:36px;height:36px;border-radius:50%;border:0;background:var(--bg);font-size:15px;color:var(--ink)}
 .mpick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.mpick button{border:2px solid transparent;background:none;padding:0;text-align:center;border-radius:12px}.mpick button.on{border-color:var(--ink)}.mpick small{display:block;font-size:11.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mprof{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;align-items:center}.mprof img,.mprof>span{width:110px;aspect-ratio:3/4;object-fit:cover;object-position:top;border-radius:14px;background:var(--stage);display:grid;place-items:center;color:var(--mute);font-size:13px}
+.mboard{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;height:min(58vh,520px);border-radius:20px;background:var(--stage);overflow:hidden;padding:10px}
+.mfig{position:relative;min-height:0}.mfig img,.f .mfig img{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain;border-radius:0}
+.mside{min-height:0;display:grid}.mside .flay{height:100%;padding:6px 2px}
+.mdoll{position:relative;width:min(100%,calc(58vh * .42));aspect-ratio:213/724;margin:0 auto;border-radius:18px;background:#fff;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.mdoll .mbase,.f .mdoll .mbase{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain;border-radius:0;pointer-events:none}
+.mdoll .dp,.f .mdoll .dp{position:absolute;height:auto;max-height:none;border-radius:0;transform:translate(-50%,-50%);cursor:grab;touch-action:none;filter:drop-shadow(0 3px 5px rgba(0,0,0,.18))}
+.mdoll .dp.sel{outline:2px dashed var(--coral);outline-offset:2px}
+.madj{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:center;margin-top:10px;font-size:14px;color:var(--mute)}
 </style>
 </head>
 <body>
@@ -596,7 +604,7 @@ const localAssets={async upload(blob){const id=uid()+uid();await IDB.put('blobs'
 
 /* ---------- IA do Google (Gemini), chave guardada só neste celular ---------- */
 const GK='closetBranquinha.gemini',GAPI='https://generativelanguage.googleapis.com/v1beta/';
-const gemKey=()=>{try{return localStorage.getItem(GK)||''}catch(e){return''}};
+const gemKey=()=>'';try{localStorage.removeItem(GK)}catch(e){}
 let GMODELS=null;
 async function gemModels(){if(GMODELS)return GMODELS;const r=await fetch(GAPI+'models?pageSize=1000',{headers:{'x-goog-api-key':gemKey()}});
   if(!r.ok)throw new Error(r.status===400||r.status===403?'Chave inválida ou sem permissão':'Erro '+r.status);
@@ -715,7 +723,7 @@ function openItem(it){
   const box=$('#sheetBox');
   box.innerHTML=`<h2>${it?'Editar peça':'Nova peça'}</h2>
   <label class="pick" id="pick"><input type="file" accept="image/*,.heic,.heif,.avif,.webp" id="file" hidden>${draft.photo?`<img src="${esc(imgSrc(draft.photo))}" alt="">`:'<span>Toque para tirar foto ou escolher da galeria</span>'}</label>
-  <p class="note" id="ai" hidden></p>${STANDALONE?'<button class="btn ghost" id="prodBtn" type="button" style="margin-top:6px">✨ Transformar em foto de loja</button><p class="note" id="prodSt"></p>':''}
+  <p class="note" id="ai" hidden></p>
   <label for="nm">Nome</label><input type="text" id="nm" maxlength="60" placeholder="Ex.: Blusa de linho branca" value="${esc(draft.name||'')}">
   <div class="ctrl" style="margin-top:0"><div><label for="ct">Categoria</label><select id="ct">${Object.entries(CATS).map(([k,c])=>`<option value="${k}" ${k===draft.cat?'selected':''}>${c.l}</option>`).join('')}</select></div>
   <div><label for="md">Modelo</label><select id="md"></select></div></div>
@@ -857,19 +865,18 @@ function randomLook(){
   if(Math.random()<.4){const a=pick(['acc']);if(a)o.acc=[a.id]}
   return o;
 }
-function openLook(items,name,occasion){lookSheet(items,name,occasion)}
+function openLook(items,name,occasion,pos){lookSheet(items,name,occasion,pos)}
 $('#mkLook').onclick=()=>{const o=randomLook();if(!Object.keys(o).length)return toast('Cadastre algumas peças primeiro');lookSheet(o)};
 /* tela simples do look: as peças lado a lado, dá para trocar cada uma */
 let LK=null;
-function lookSheet(items,name,occasion){
-  LK={items:JSON.parse(JSON.stringify(items||{})),name:name||'',occasion:occasion||''};drawLookSheet();$('#sheet').classList.add('on');
+function lookSheet(items,name,occasion,pos){
+  LK={items:JSON.parse(JSON.stringify(items||{})),name:name||'',occasion:occasion||'',pos:JSON.parse(JSON.stringify(pos||{})),sel:null};drawLookSheet();$('#sheet').classList.add('on');
 }
 function drawLookSheet(){
-  const it=LK.items,pcs=lookIds(it).map(byId).filter(Boolean),M=S.av.model,g=genOf(it);
+  const it=LK.items,pcs=lookIds(it).map(byId).filter(Boolean),M=modelSrc();
   if(!LK.mode)LK.mode=M?'model':'flat';
-  const stage=LK.mode==='model'?(M?`<div class="mstage">${LK.busy?'<div class="mbusy"><span>✨ Vestindo a modelo…</span></div>':''}<img src="${esc(imgSrc(g||M))}" alt="Modelo" style="${!g||LK.busy?'opacity:.55':''}">
-      ${!g&&!LK.busy?`<div class="mcta"><button class="btn" id="mgen">✨ Vestir este look na modelo</button>${STANDALONE&&gemKey()?'':`<small>${STANDALONE?'Cole a chave da IA do Google no Perfil.':'Funciona no app publicado (com a IA do Google).'}</small>`}</div>`:''}
-      ${g&&!LK.busy?'<button class="mre" id="mgen" aria-label="Gerar de novo">↻</button>':''}</div>`
+  const stage=LK.mode==='model'?(M?`<div class="mdoll" id="mdoll"><img class="mbase" src="${esc(M)}" alt="Modelo" draggable="false">${dollPieces(pcs)}</div>
+    ${LK.sel&&byId(LK.sel)?`<div class="madj"><span>Tamanho</span><input type="range" id="msz" min="8" max="110" step="1" value="${Math.round(posOf(byId(LK.sel)).w*100)}"><button class="chipb" id="mfront">Para frente</button><button class="chipb" id="mreset">↺</button></div>`:'<p class="note" style="margin:8px 0 0;text-align:center">Arraste as peças para encaixar. Toque numa peça para mudar o tamanho.</p>'}`
      :`<div class="mstage mempty"><b>Escolha uma modelo</b><p>Mande uma foto de corpo inteiro, de frente e com boa luz.</p><label class="btn">Enviar foto da modelo<input type="file" accept="image/*,.heic,.heif,.avif,.webp" id="mup" hidden></label></div>`)
     :`<div class="lkview">${flatLay(it)}</div>`;
   $('#sheetBox').innerHTML=`<div class="rvtop"><button class="rvx" id="lkx" aria-label="Fechar">✕</button><button class="btn" id="lks">Salvar look</button></div>
@@ -881,20 +888,15 @@ function drawLookSheet(){
   <button class="btn ghost" id="madd" style="width:100%;margin-top:10px">+ Adicionar peça</button>
   <div class="row" style="margin-top:12px"><button class="btn ghost" id="lkr">Outro look</button><button class="btn ghost" id="lkw">Vou usar hoje</button></div>`;
   $('#lkx').onclick=closeSheet;
-  $('#lks').onclick=()=>{if(!pcs.length)return toast('Escolha pelo menos uma peça');saveLookSheet(LK.items,LK.name,LK.occasion)};
+  $('#lks').onclick=()=>{if(!pcs.length)return toast('Escolha pelo menos uma peça');saveLookSheet(LK.items,LK.name,LK.occasion,'',LK.pos)};
   $('#lkr').onclick=()=>{const o=randomLook();if(!Object.keys(o).length)return toast('Cadastre algumas peças primeiro');LK.items=o;LK.name='';drawLookSheet()};
   $('#lkw').onclick=async()=>{if(!pcs.length)return;S.plan.days[today()]={items:JSON.parse(JSON.stringify(LK.items)),worn:true};savePlan();closeSheet();renderAll();toast('Anotado! Bom dia com esse look')};
   $('#sheetBox').querySelectorAll('[data-lm]').forEach(b=>b.onclick=()=>{LK.mode=b.dataset.lm;drawLookSheet()});
   $('#sheetBox').querySelectorAll('[data-rmp]').forEach(b=>b.onclick=()=>{const id=b.dataset.rmp;for(const k of Object.keys(LK.items)){const v=LK.items[k];if(Array.isArray(v)){LK.items[k]=v.filter(x=>x!==id);if(!LK.items[k].length)delete LK.items[k]}else if(v===id)delete LK.items[k]}drawLookSheet()});
   $('#madd').onclick=pickPiece;
+  bindDoll();
   const up=$('#mup');if(up)up.onchange=async e=>{const f=e.target.files[0];if(f&&await setModel(f))drawLookSheet()};
-  const gb=$('#mgen');if(gb)gb.onclick=async()=>{
-    if(!STANDALONE){toast('Vestir a modelo funciona no app publicado, com a IA do Google');return}
-    if(!gemKey()){toast('Cole a chave da IA do Google no Perfil');return}
-    if(!pcs.length)return toast('Escolha pelo menos uma peça');
-    LK.busy=true;drawLookSheet();
-    try{await aiGenerate(LK.items,()=>{})}catch(err){console.warn(err);toast(err.nokey?'Cole a chave da IA do Google no Perfil':String(err.message||err).slice(0,120))}
-    LK.busy=false;if($('#lkx'))drawLookSheet()};
+
 }
 function pickPiece(){
   const mine=S.items.filter(i=>!i.wish),inLook=new Set(lookIds(LK.items));
@@ -906,6 +908,30 @@ function pickPiece(){
     if(k==='dress'){delete LK.items.top;delete LK.items.bottom}if(k==='top'||k==='bottom')delete LK.items.dress;
     drawLookSheet()});
 }
+/* boneca de papel: peças recortadas por cima da modelo, arrastáveis */
+const DOLL_DEF={top:{x:.5,y:.31,w:.6},coat:{x:.5,y:.34,w:.8},dress:{x:.5,y:.42,w:.62},bottom:{x:.5,y:.56,w:.5},skirt:{x:.5,y:.47,w:.52},shoes:{x:.5,y:.93,w:.5},acc:{x:.8,y:.5,w:.26}};
+const DOLL_Z={shoes:1,bottom:2,skirt:3,top:4,dress:5,coat:6,acc:7};
+function posOf(p){const d=DOLL_DEF[p.cat]||DOLL_DEF.top,o=LK.pos[p.id]||{};let def=d;
+  if(p.cat==='bottom'&&/calca|calça|long|jeans|pant/i.test((p.model||'')+' '+(p.name||'')))def={x:.5,y:.63,w:.46};
+  return{x:o.x??def.x,y:o.y??def.y,w:o.w??def.w,z:o.z??DOLL_Z[p.cat]??4}}
+function dollPieces(pcs){return pcs.filter(p=>p.photo).map(p=>{const q=posOf(p);return `<img class="dp ${LK.sel===p.id?'sel':''}" data-dp="${esc(p.id)}" src="${esc(imgSrc(p.photo))}" alt="" draggable="false" style="left:${q.x*100}%;top:${q.y*100}%;width:${q.w*100}%;z-index:${q.z+1}">`}).join('')}
+function bindDoll(){
+  const box=$('#mdoll');if(!box)return;let drag=null;
+  box.addEventListener('pointerdown',e=>{const el=e.target.closest('.dp');if(!el){if(LK.sel){LK.sel=null;drawLookSheet()}return}
+    e.preventDefault();el.setPointerCapture(e.pointerId);const r=box.getBoundingClientRect(),p=byId(el.dataset.dp),q=posOf(p);
+    drag={el,id:p.id,r,sx:e.clientX,sy:e.clientY,x:q.x,y:q.y,moved:false}});
+  box.addEventListener('pointermove',e=>{if(!drag)return;const dx=(e.clientX-drag.sx)/drag.r.width,dy=(e.clientY-drag.sy)/drag.r.height;if(Math.abs(dx)+Math.abs(dy)>.01)drag.moved=true;
+    const x=Math.min(1,Math.max(0,drag.x+dx)),y=Math.min(1,Math.max(0,drag.y+dy));drag.el.style.left=x*100+'%';drag.el.style.top=y*100+'%';drag.nx=x;drag.ny=y});
+  const end=()=>{if(!drag)return;const d=drag;drag=null;
+    if(d.moved&&d.nx!=null){LK.pos[d.id]={...(LK.pos[d.id]||{}),x:d.nx,y:d.ny}}
+    else{LK.sel=LK.sel===d.id?null:d.id;drawLookSheet()}};
+  box.addEventListener('pointerup',end);box.addEventListener('pointercancel',end);
+  const sz=$('#msz');if(sz)sz.oninput=e=>{const id=LK.sel;LK.pos[id]={...(LK.pos[id]||{}),w:+e.target.value/100};const el=box.querySelector(`[data-dp="${CSS.escape(id)}"]`);if(el)el.style.width=e.target.value+'%'};
+  const fr=$('#mfront');if(fr)fr.onclick=()=>{const id=LK.sel,mx=Math.max(0,...lookIds(LK.items).map(byId).filter(Boolean).map(p=>posOf(p).z));LK.pos[id]={...(LK.pos[id]||{}),z:mx+1};drawLookSheet()};
+  const rs=$('#mreset');if(rs)rs.onclick=()=>{delete LK.pos[LK.sel];drawLookSheet()};
+}
+const MODEL_FIXED=STANDALONE?'modelo.jpg':'';
+const modelSrc=()=>S.av.model?imgSrc(S.av.model):MODEL_FIXED;
 async function setModel(f){
   try{const im=await loadImg(f),c=resize(im,1400),bl=await toBlob(c,'image/jpeg',.9);
     let ref=null;if(ASSETS){try{ref=(await ASSETS.upload(bl)).id}catch(e){}}if(!ref)ref=c.toDataURL('image/jpeg',.8);
@@ -915,12 +941,12 @@ async function setModel(f){
 }
 
 $('#randLook').onclick=()=>{const o=randomLook();if(!Object.keys(o).length)return toast('Cadastre algumas peças primeiro');S.cur=o;setHideFor(o);renderTry();render3D()};
-function saveLookSheet(items,name,occasion,thumb){
+function saveLookSheet(items,name,occasion,thumb,pos){
   $('#sheetBox').innerHTML=`<h2>Salvar look</h2><label for="ln">Nome do look</label><input type="text" id="ln" maxlength="50" placeholder="Ex.: Reunião de segunda"><label for="lo">Ocasião</label><select id="lo">${['Dia a dia','Trabalho','Festa','Encontro','Academia','Viagem','Casa'].map(o=>`<option>${o}</option>`).join('')}</select><div class="row" style="margin-top:18px"><button class="btn" id="ls">Salvar</button><button class="btn ghost" id="lc">Cancelar</button></div>`;
   $('#ln').value=name||'';if(occasion)$('#lo').value=occasion;
   $('#lc').onclick=closeSheet;
   $('#ls').onclick=async()=>{
-    const look={id:uid(),name:$('#ln').value.trim()||'Look '+(S.looks.length+1),occasion:$('#lo').value,items:JSON.parse(JSON.stringify(items)),thumb:thumb||'',created:Date.now(),worn:[]};
+    const look={id:uid(),name:$('#ln').value.trim()||'Look '+(S.looks.length+1),occasion:$('#lo').value,items:JSON.parse(JSON.stringify(items)),pos:JSON.parse(JSON.stringify(pos||{})),thumb:thumb||'',created:Date.now(),worn:[]};
     S.looks.unshift(look);await put('look-'+look.id,look);closeSheet();renderLooks();toast('Look salvo');
   };
   $('#sheet').classList.add('on');
@@ -988,7 +1014,7 @@ function renderLooks(){
 }
 $('#looks').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-a]');if(!b)return;const l=S.looks.find(x=>x.id===b.closest('.look').dataset.id);if(!l)return;
-  if(b.dataset.a==='open')openLook(l.items,l.name,l.occasion);
+  if(b.dataset.a==='open')openLook(l.items,l.name,l.occasion,l.pos);
   if(b.dataset.a==='wear'){l.worn=[...(l.worn||[]).filter(d=>d!==today()),today()];S.plan.days[today()]={look:l.id,worn:true};savePlan();await put('look-'+l.id,l);renderLooks();toast('Anotado! Bom dia com esse look')}
   if(b.dataset.a==='del')confirmBox('Apagar o look "'+l.name+'"? As peças continuam no guarda-roupa.',async()=>{S.looks=S.looks.filter(x=>x!==l);await del('look-'+l.id);closeSheet();renderLooks()});
 });
@@ -1160,7 +1186,7 @@ const CAT_EMO={top:'👚',bottom:'👖',skirt:'👗',dress:'👗',coat:'🧥',sh
 const PEN='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/></svg>';
 const TRASH='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 function pieceCard(p,i){
-  const busy=p.busy,canAI=STANDALONE;
+  const busy=p.busy,canAI=false;
   return `<div class="pc2 ${p.on?'':'off'}" data-i="${i}">
     <div class="pc2h"><input class="pc2n" type="text" data-f="name" maxlength="60" value="${esc(p.name)}" aria-label="Nome da peça"><span class="pen">${PEN}</span><button class="pc2x" data-rm="${i}" aria-label="Tirar esta peça">${TRASH}</button></div>
     <div class="pc2b"><div class="pc2i ${busy?'rload':''}">${busy?'<span class="pc2w">✨ Deixando como foto de loja…</span>':''}<img src="${esc(p.src)}" alt="" style="${busy?'opacity:.35':''}">${p.orig&&!busy?`<button class="pc2u" data-undo="${i}" aria-label="Voltar ao recorte original">↩</button>`:''}</div>
@@ -1175,7 +1201,7 @@ function renderReview(){
   const n=REVIEW.filter(p=>p.on).length,busy=REVIEW.some(p=>p.busy);
   $('#sheetBox').innerHTML=`<div class="rvtop"><button class="rvx" id="rvcx" aria-label="Fechar">✕</button><button class="btn" id="rvok" ${n&&!busy?'':'disabled'}>✓ Adicionar ${n||''}</button></div>
   <div id="rvlist">${REVIEW.map(pieceCard).join('')}</div>
-  ${STANDALONE&&!gemKey()?'<p class="note">Dica: cole a chave da IA do Google no Perfil para transformar as peças em foto de loja.</p>':''}`;
+  `;
   $('#rvcx').onclick=closeSheet;$('#rvok').onclick=saveReview;
 }
 function updCard(i){const el=document.querySelector(`.pc2[data-i="${i}"]`);if(el)el.outerHTML=pieceCard(REVIEW[i],i);
@@ -1218,12 +1244,10 @@ async function saveReview(){
 function addChooser(){
   const on=S.av.aiProd!==false,ready=STANDALONE&&gemKey();
   $('#sheetBox').innerHTML=`<h2>Adicionar ao guarda-roupa</h2>
-  <label class="opt main" for="o2f"><b>📸 Foto minha vestindo</b><span>Escolha uma foto sua. Eu separo cada peça que você está usando, uma por uma, para você etiquetar (blusa, calça, saia…) e conferir antes de salvar.</span><input type="file" accept="image/*,.heic,.heif,.avif,.webp" id="o2f" hidden></label>
-  <label class="aitg"><input type="checkbox" id="o2ai" ${STANDALONE?(on?'checked':''):'checked disabled'}><span class="sw2"></span><span><b>✨ Transformar em foto de loja</b><small>${STANDALONE?(ready?'A IA deixa cada peça esticadinha, arrumada e sozinha, como foto de site, sem pessoa atrás.':'Precisa da chave da IA do Google, no Perfil.'):'Aqui cada peça já sai sozinha, recortada e em fundo destacado. Deixar esticadinha como foto de site precisa da IA de imagem do Google, que só funciona no app publicado fora do Claude.'}</small></span></label>
+  <label class="opt main" for="o2f"><b>📸 Foto minha vestindo</b><span>Escolha uma foto sua. Eu separo cada peça que você está usando, uma por uma, em fundo destacado, para você etiquetar (blusa, calça, saia…) e conferir antes de salvar.</span><input type="file" accept="image/*,.heic,.heif,.avif,.webp" id="o2f" hidden></label>
   <button class="opt" id="o1"><b>Foto de uma peça</b><span>Fotografe a roupa sozinha, no cabide ou na cama.</span></button>
   <div class="row" style="margin-top:12px"><button class="btn ghost" id="o3">Cancelar</button></div>`;
   $('#o1').onclick=()=>openItem(null);$('#o3').onclick=closeSheet;
-  $('#o2ai').onchange=e=>{S.av.aiProd=e.target.checked;saveAv()};
   $('#o2f').onchange=e=>{const f=e.target.files[0];if(f)fromOutfitPhoto(f)};
   $('#sheet').classList.add('on');
 }
@@ -2072,16 +2096,8 @@ async function importData(f){
 }
 /* fotos-base no Perfil */
 function aiHTML(){
-  if(!STANDALONE)return `<h2 style="margin-top:22px">Levar meus dados</h2><p class="note" style="margin-top:0">Baixe um arquivo com suas peças, looks, agenda, viagens e fotos para abrir na versão com IA do Google.</p><button class="btn ghost" id="expBtn">Exportar meus dados</button><p class="note" id="expSt"></p>`;
-  const k=gemKey();
-  return `<h2 style="margin-top:22px">IA do Google</h2>
-  <p class="note" style="margin-top:0">Cole aqui a sua chave do Gemini (crie em aistudio.google.com/apikey). Ela fica guardada só neste celular. Cada foto gerada é cobrada na sua conta do Google.</p>
-  <input type="password" id="gkey" placeholder="${k?'Chave salva (cole outra para trocar)':'Cole a chave aqui'}" autocomplete="off" aria-label="Chave do Gemini">
-  <div class="row" style="margin-top:8px"><button class="btn" id="gsave">Salvar e testar</button>${k?'<button class="btn ghost" id="gdel">Apagar chave</button>':''}</div>
-  <p class="note" id="gst">${k?'Chave salva.':''}</p>
-  <label for="aiq">Qualidade das fotos</label><select id="aiq"><option value="rapida" ${S.av.aiq!=='melhor'?'selected':''}>Rápida e mais barata</option><option value="melhor" ${S.av.aiq==='melhor'?'selected':''}>Melhor qualidade (mais cara)</option></select>
-  <label class="check"><input type="checkbox" id="aiProd" ${S.av.aiProd!==false?'checked':''}> Transformar as peças recortadas em foto de loja (de frente, em fundo branco)</label>
-  <h2 style="margin-top:22px">Trazer meus dados</h2><p class="note" style="margin-top:0">Abra o arquivo exportado da versão antiga do app.</p><label class="btn ghost" style="display:inline-block">Importar arquivo<input type="file" accept=".json,application/json" id="impF" hidden></label><p class="note" id="impSt"></p>`}
+  if(!STANDALONE)return `<h2 style="margin-top:22px">Levar meus dados</h2><p class="note" style="margin-top:0">Baixe um arquivo com suas peças, looks, agenda, viagens e fotos para guardar ou abrir no app do site.</p><button class="btn ghost" id="expBtn">Exportar meus dados</button><p class="note" id="expSt"></p>`;
+  return `<h2 style="margin-top:22px">Trazer meus dados</h2><p class="note" style="margin-top:0">Abra o arquivo exportado da versão antiga do app.</p><label class="btn ghost" style="display:inline-block">Importar arquivo<input type="file" accept=".json,application/json" id="impF" hidden></label><p class="note" id="impSt"></p>`}
 function basesHTML(){const B=S.av.bases||[];return `<h2 class="sec">Suas fotos</h2>
   <p class="note" style="margin-top:0">Use fotos de corpo inteiro, de frente e com boa luz. Eu tiro o fundo e troco as roupas do look na própria foto, mantendo seu corpo, rosto, luz e dobras. Você aparece em fundo branco no Provador. Dica: tenha uma foto de calça com blusa, uma de vestido e uma de shorts. O app escolhe a que mais combina com cada look.</p>
   <div class="bases">${B.map((b,i)=>`<div class="bs"><img src="${esc(imgSrc(b.photo))}" alt=""><small>${[b.kinds&&b.kinds[1]?'blusa':'',b.kinds&&b.kinds[2]?'calça/saia':'',b.kinds&&b.kinds[3]?'vestido':''].filter(Boolean).join(' + ')||'sem roupa detectada'}</small><button data-rmb="${i}" aria-label="Remover foto">Remover</button></div>`).join('')}
@@ -2139,8 +2155,8 @@ async function autoFill(blob,showCn,fillModels){
 
 /* ---------- avatar ---------- */
 const SL=[['height','Altura',140,195,1,' cm'],['shoulders','Ombros',.8,1.25,.01],['bust','Busto',.75,1.35,.01],['waist','Cintura',.75,1.45,.01],['hips','Quadril',.8,1.4,.01],['legs','Pernas (espessura)',.8,1.35,.01],['arms','Braços (espessura)',.8,1.35,.01]];
-function modelHTML(){const M=S.av.model;return `<h2 class="sec" style="margin-top:22px">Sua modelo</h2><p class="note" style="margin-top:0">É nela que os looks são vestidos. Use uma foto de corpo inteiro, de frente e com boa luz.</p>
-  <div class="mprof">${M?`<img src="${esc(imgSrc(M))}" alt="Modelo">`:'<span>Sem modelo</span>'}<div><label class="btn ghost">${M?'Trocar modelo':'Enviar foto da modelo'}<input type="file" accept="image/*,.heic,.heif,.avif,.webp" id="mup2" hidden></label>${M?'<button class="btn ghost" id="mdel" style="margin-top:8px">Tirar modelo</button>':''}</div></div>`}
+function modelHTML(){const M=modelSrc();return `<h2 class="sec" style="margin-top:22px">Sua modelo</h2><p class="note" style="margin-top:0">As peças do look aparecem por cima dela. Se quiser, troque por outra foto de corpo inteiro.</p>
+  <div class="mprof">${M?`<img src="${esc(M)}" alt="Modelo">`:'<span>Sem modelo</span>'}<div><label class="btn ghost">${M?'Trocar modelo':'Enviar foto da modelo'}<input type="file" accept="image/*,.heic,.heif,.avif,.webp" id="mup2" hidden></label>${S.av.model?`<button class="btn ghost" id="mdel" style="margin-top:8px">${MODEL_FIXED?'Voltar à modelo padrão':'Tirar modelo'}</button>`:''}</div></div>`}
 function renderMe(){const fs=$('#faceSetup');if(fs)fs.innerHTML=modelHTML()+aiHTML();
   const nm=$('#myName');if(nm&&document.activeElement!==nm)nm.value=S.av.name||'Branquinha';
   $('#pav').innerHTML='<span>'+esc((S.av.name||'B')[0])+'</span>';
