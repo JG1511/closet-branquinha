@@ -418,6 +418,20 @@ nav.tabs.wide{right:14px}
 .sug2 .quero{margin-top:8px}
 .opn{margin-top:14px;padding:12px 14px;border-radius:16px;background:var(--card)}.opn>b{display:block;font-size:15px}
 .opn #opnAi{margin-top:8px}.aiop{margin:10px 0 0;font-size:14.5px;line-height:1.45}
+.mseg{margin:0 0 10px}
+.mstage{position:relative;height:min(58vh,520px);border-radius:20px;background:var(--stage);overflow:hidden;display:grid;place-items:center}
+.mstage img,.f .mstage img{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain;border-radius:0}
+.mcta{position:absolute;left:12px;right:12px;bottom:14px;display:grid;gap:6px;justify-items:center;text-align:center}.mcta small{background:rgba(255,255,255,.9);color:#333;border-radius:10px;padding:4px 10px;font-size:12.5px}
+.mre{position:absolute;right:12px;bottom:12px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.92);font-size:20px;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.mbusy{position:absolute;inset:0;display:grid;place-items:center;z-index:2}.mbusy span{background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:99px;font-weight:600}
+.mempty{text-align:center;padding:24px;align-content:center;gap:8px}.mempty b{font-size:18px}.mempty p{margin:0 0 8px;color:var(--mute)}
+.mh{font-size:16px;margin:16px 0 8px}.mh small{color:var(--mute);font-weight:500}
+.mlist{display:grid;gap:8px}.mrow{display:grid;grid-template-columns:52px minmax(0,1fr) 40px;gap:10px;align-items:center;background:var(--card);border-radius:14px;padding:6px}
+.mrow .mi,.mpick .mi{display:grid;place-items:center;aspect-ratio:1;border-radius:10px;background:var(--stage);overflow:hidden}.mrow .mi img,.mpick .mi img{width:100%;height:100%;object-fit:contain}.mrow .mi .sw,.mpick .mi .sw{width:60%;aspect-ratio:1;border-radius:50%}
+.mrow b{display:block;font-size:15px}.mrow small{color:var(--mute);font-size:13px}
+.mx{width:36px;height:36px;border-radius:50%;border:0;background:var(--bg);font-size:15px;color:var(--ink)}
+.mpick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.mpick button{border:2px solid transparent;background:none;padding:0;text-align:center;border-radius:12px}.mpick button.on{border-color:var(--ink)}.mpick small{display:block;font-size:11.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mprof{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;align-items:center}.mprof img,.mprof>span{width:110px;aspect-ratio:3/4;object-fit:cover;object-position:top;border-radius:14px;background:var(--stage);display:grid;place-items:center;color:var(--mute);font-size:13px}
 </style>
 </head>
 <body>
@@ -851,28 +865,55 @@ function lookSheet(items,name,occasion){
   LK={items:JSON.parse(JSON.stringify(items||{})),name:name||'',occasion:occasion||''};drawLookSheet();$('#sheet').classList.add('on');
 }
 function drawLookSheet(){
-  const it=LK.items,used=ROWS.filter(([k])=>[it[k]].flat().filter(Boolean).length);
-  const can=ROWS.filter(([k,,cats])=>S.items.some(i=>!i.wish&&cats.includes(i.cat)));
+  const it=LK.items,pcs=lookIds(it).map(byId).filter(Boolean),M=S.av.model,g=genOf(it);
+  if(!LK.mode)LK.mode=M?'model':'flat';
+  const stage=LK.mode==='model'?(M?`<div class="mstage">${LK.busy?'<div class="mbusy"><span>✨ Vestindo a modelo…</span></div>':''}<img src="${esc(imgSrc(g||M))}" alt="Modelo" style="${!g||LK.busy?'opacity:.55':''}">
+      ${!g&&!LK.busy?`<div class="mcta"><button class="btn" id="mgen">✨ Vestir este look na modelo</button>${STANDALONE&&gemKey()?'':`<small>${STANDALONE?'Cole a chave da IA do Google no Perfil.':'Funciona no app publicado (com a IA do Google).'}</small>`}</div>`:''}
+      ${g&&!LK.busy?'<button class="mre" id="mgen" aria-label="Gerar de novo">↻</button>':''}</div>`
+     :`<div class="mstage mempty"><b>Escolha uma modelo</b><p>Mande uma foto de corpo inteiro, de frente e com boa luz.</p><label class="btn">Enviar foto da modelo<input type="file" accept="image/*,.heic,.heif,.avif,.webp" id="mup" hidden></label></div>`)
+    :`<div class="lkview">${flatLay(it)}</div>`;
   $('#sheetBox').innerHTML=`<div class="rvtop"><button class="rvx" id="lkx" aria-label="Fechar">✕</button><button class="btn" id="lks">Salvar look</button></div>
   ${LK.name?`<h2 style="margin:4px 0 10px">${esc(LK.name)}</h2>`:''}
-  <div class="lkview">${flatLay(it)}</div>
-  <p class="note" style="margin:12px 0 6px">Toque para trocar uma peça:</p>
-  <div class="lkswap">${can.map(([k,l])=>`<button class="chipb ${used.find(u=>u[0]===k)?'on':''}" data-sw="${k}">↻ ${l}</button>`).join('')}${used.length?`<button class="chipb" data-sw="-">Tirar uma peça</button>`:''}</div>
-  <div class="row" style="margin-top:14px"><button class="btn ghost" id="lkr">Outro look</button><button class="btn ghost" id="lkw">Vou usar hoje</button></div>`;
+  <div class="seg mseg"><button data-lm="model" class="${LK.mode==='model'?'on':''}">Na modelo</button><button data-lm="flat" class="${LK.mode==='flat'?'on':''}">Só as peças</button></div>
+  ${stage}
+  <h3 class="mh">Peças do look <small>${pcs.length}</small></h3>
+  <div class="mlist">${pcs.map(p=>`<div class="mrow"><span class="mi">${pic(p)}</span><span><b>${esc(p.brand||p.name||CATS[p.cat].l)}</b><small>${esc(CATS[p.cat].l)}</small></span><button class="mx" data-rmp="${esc(p.id)}" aria-label="Tirar">✕</button></div>`).join('')||'<p class="note">Nenhuma peça. Toque em Adicionar peça.</p>'}</div>
+  <button class="btn ghost" id="madd" style="width:100%;margin-top:10px">+ Adicionar peça</button>
+  <div class="row" style="margin-top:12px"><button class="btn ghost" id="lkr">Outro look</button><button class="btn ghost" id="lkw">Vou usar hoje</button></div>`;
   $('#lkx').onclick=closeSheet;
-  $('#lks').onclick=()=>{if(!Object.keys(LK.items).length)return toast('Escolha pelo menos uma peça');saveLookSheet(LK.items,LK.name,LK.occasion)};
+  $('#lks').onclick=()=>{if(!pcs.length)return toast('Escolha pelo menos uma peça');saveLookSheet(LK.items,LK.name,LK.occasion)};
   $('#lkr').onclick=()=>{const o=randomLook();if(!Object.keys(o).length)return toast('Cadastre algumas peças primeiro');LK.items=o;LK.name='';drawLookSheet()};
-  $('#lkw').onclick=async()=>{if(!Object.keys(LK.items).length)return;S.plan.days[today()]={items:JSON.parse(JSON.stringify(LK.items)),worn:true};savePlan();closeSheet();renderAll();toast('Anotado! Bom dia com esse look')};
-  $('#sheetBox').querySelectorAll('[data-sw]').forEach(b=>b.onclick=()=>{
-    const k=b.dataset.sw;
-    if(k==='-'){const ks=ROWS.map(r=>r[0]).filter(x=>[LK.items[x]].flat().filter(Boolean).length);const last=ks[ks.length-1];if(last)delete LK.items[last];drawLookSheet();return}
-    const cats=ROWS.find(r=>r[0]===k)[2],pool=S.items.filter(i=>!i.wish&&cats.includes(i.cat));if(!pool.length)return;
-    const cur=[LK.items[k]].flat()[0],ix=pool.findIndex(i=>i.id===cur),nx=pool[(ix+1)%pool.length];
-    LK.items[k]=k==='acc'?[nx.id]:nx.id;
-    if(k==='dress'){delete LK.items.top;delete LK.items.bottom}
-    if(k==='top'||k==='bottom')delete LK.items.dress;
+  $('#lkw').onclick=async()=>{if(!pcs.length)return;S.plan.days[today()]={items:JSON.parse(JSON.stringify(LK.items)),worn:true};savePlan();closeSheet();renderAll();toast('Anotado! Bom dia com esse look')};
+  $('#sheetBox').querySelectorAll('[data-lm]').forEach(b=>b.onclick=()=>{LK.mode=b.dataset.lm;drawLookSheet()});
+  $('#sheetBox').querySelectorAll('[data-rmp]').forEach(b=>b.onclick=()=>{const id=b.dataset.rmp;for(const k of Object.keys(LK.items)){const v=LK.items[k];if(Array.isArray(v)){LK.items[k]=v.filter(x=>x!==id);if(!LK.items[k].length)delete LK.items[k]}else if(v===id)delete LK.items[k]}drawLookSheet()});
+  $('#madd').onclick=pickPiece;
+  const up=$('#mup');if(up)up.onchange=async e=>{const f=e.target.files[0];if(f&&await setModel(f))drawLookSheet()};
+  const gb=$('#mgen');if(gb)gb.onclick=async()=>{
+    if(!STANDALONE){toast('Vestir a modelo funciona no app publicado, com a IA do Google');return}
+    if(!gemKey()){toast('Cole a chave da IA do Google no Perfil');return}
+    if(!pcs.length)return toast('Escolha pelo menos uma peça');
+    LK.busy=true;drawLookSheet();
+    try{await aiGenerate(LK.items,()=>{})}catch(err){console.warn(err);toast(err.nokey?'Cole a chave da IA do Google no Perfil':String(err.message||err).slice(0,120))}
+    LK.busy=false;if($('#lkx'))drawLookSheet()};
+}
+function pickPiece(){
+  const mine=S.items.filter(i=>!i.wish),inLook=new Set(lookIds(LK.items));
+  $('#sheetBox').innerHTML=`<div class="rvtop"><button class="rvx" id="ppb" aria-label="Voltar">‹</button><b style="font-size:17px">Adicionar peça</b><span></span></div>
+  ${ROWS.map(([k,l,cats])=>{const L=mine.filter(i=>cats.includes(i.cat));return L.length?`<h3 class="mh">${l}</h3><div class="mpick">${L.map(i=>`<button data-pp="${esc(i.id)}" data-row="${k}" class="${inLook.has(i.id)?'on':''}"><span class="mi">${pic(i)}</span><small>${esc(i.brand||i.name||'')}</small></button>`).join('')}</div>`:''}).join('')||'<p class="note">Cadastre peças no Guarda-roupa primeiro.</p>'}`;
+  $('#ppb').onclick=drawLookSheet;
+  $('#sheetBox').querySelectorAll('[data-pp]').forEach(b=>b.onclick=()=>{const k=b.dataset.row,id=b.dataset.pp;
+    if(k==='acc'){const a=[LK.items.acc||[]].flat().filter(Boolean);if(!a.includes(id))a.push(id);LK.items.acc=a}else LK.items[k]=id;
+    if(k==='dress'){delete LK.items.top;delete LK.items.bottom}if(k==='top'||k==='bottom')delete LK.items.dress;
     drawLookSheet()});
 }
+async function setModel(f){
+  try{const im=await loadImg(f),c=resize(im,1400),bl=await toBlob(c,'image/jpeg',.9);
+    let ref=null;if(ASSETS){try{ref=(await ASSETS.upload(bl)).id}catch(e){}}if(!ref)ref=c.toDataURL('image/jpeg',.8);
+    const old=S.av.model;S.av.model=ref;await put('avatar',S.av);if(old&&ASSETS&&!String(old).startsWith('data:'))ASSETS.delete(old).catch(()=>{});
+    renderMe();toast('Modelo salva');return true}
+  catch(e){console.warn(e);toast('Não consegui abrir essa foto');return false}
+}
+
 $('#randLook').onclick=()=>{const o=randomLook();if(!Object.keys(o).length)return toast('Cadastre algumas peças primeiro');S.cur=o;setHideFor(o);renderTry();render3D()};
 function saveLookSheet(items,name,occasion,thumb){
   $('#sheetBox').innerHTML=`<h2>Salvar look</h2><label for="ln">Nome do look</label><input type="text" id="ln" maxlength="50" placeholder="Ex.: Reunião de segunda"><label for="lo">Ocasião</label><select id="lo">${['Dia a dia','Trabalho','Festa','Encontro','Academia','Viagem','Casa'].map(o=>`<option>${o}</option>`).join('')}</select><div class="row" style="margin-top:18px"><button class="btn" id="ls">Salvar</button><button class="btn ghost" id="lc">Cancelar</button></div>`;
@@ -1578,7 +1619,8 @@ $('#v-me').addEventListener('change',async e=>{
     st('');openCropper(img,box);
   }catch(err){st('Não consegui abrir essa foto.')}
 });
-$('#v-me').addEventListener('click',async e=>{if(e.target.id==='frm'){S.av.face='';await put('avatar',S.av);renderMe();renderDoll()}});
+$('#v-me').addEventListener('change',async e=>{if(e.target.id==='mup2'&&e.target.files[0])setModel(e.target.files[0])});
+$('#v-me').addEventListener('click',async e=>{if(e.target.id==='mdel'){const o=S.av.model;S.av.model='';await put('avatar',S.av);if(o&&ASSETS&&!String(o).startsWith('data:'))ASSETS.delete(o).catch(()=>{});renderMe();return}if(e.target.id==='frm'){S.av.face='';await put('avatar',S.av);renderMe();renderDoll()}});
 
 
 /* ---------- antes de comprar (área discreta) ---------- */
@@ -1872,7 +1914,7 @@ const genOf=items=>{const g=S.gens[lookKey(items)];return g&&g.length?g[g.length
 function pieceDesc(it){const c=CATS[it.cat],m=c&&c.m[it.model];return [it.name,m&&!String(it.name||'').toLowerCase().includes(m.toLowerCase())?m:'',c?c.l:'',colorName(safeColor(it.color))].filter(Boolean).join(', ')}
 async function aiGenerate(items,status){
   if(!gemKey())throw Object.assign(new Error('sem chave'),{nokey:1});
-  const B=S.av.bases||[];const base=B.find(b=>b.ai)||rankBases(items)[0]||B[0];if(!base)throw Object.assign(new Error('sem foto'),{nophoto:1});
+  const B=S.av.bases||[];const base=S.av.model?{photo:S.av.model}:(B.find(b=>b.ai)||rankBases(items)[0]||B[0]);if(!base)throw Object.assign(new Error('sem foto'),{nophoto:1});
   const person=await (await fetch(imgSrc(base.photo))).blob();
   const its=lookIds(items).map(byId).filter(Boolean);if(!its.length)throw new Error('Escolha pelo menos uma peça');
   const parts=[{text:`Create ONE photorealistic full-body fashion catalogue photo of the SAME person shown in the first image (the reference person).
@@ -2097,7 +2139,9 @@ async function autoFill(blob,showCn,fillModels){
 
 /* ---------- avatar ---------- */
 const SL=[['height','Altura',140,195,1,' cm'],['shoulders','Ombros',.8,1.25,.01],['bust','Busto',.75,1.35,.01],['waist','Cintura',.75,1.45,.01],['hips','Quadril',.8,1.4,.01],['legs','Pernas (espessura)',.8,1.35,.01],['arms','Braços (espessura)',.8,1.35,.01]];
-function renderMe(){const fs=$('#faceSetup');if(fs)fs.innerHTML=aiHTML();
+function modelHTML(){const M=S.av.model;return `<h2 class="sec" style="margin-top:22px">Sua modelo</h2><p class="note" style="margin-top:0">É nela que os looks são vestidos. Use uma foto de corpo inteiro, de frente e com boa luz.</p>
+  <div class="mprof">${M?`<img src="${esc(imgSrc(M))}" alt="Modelo">`:'<span>Sem modelo</span>'}<div><label class="btn ghost">${M?'Trocar modelo':'Enviar foto da modelo'}<input type="file" accept="image/*,.heic,.heif,.avif,.webp" id="mup2" hidden></label>${M?'<button class="btn ghost" id="mdel" style="margin-top:8px">Tirar modelo</button>':''}</div></div>`}
+function renderMe(){const fs=$('#faceSetup');if(fs)fs.innerHTML=modelHTML()+aiHTML();
   const nm=$('#myName');if(nm&&document.activeElement!==nm)nm.value=S.av.name||'Branquinha';
   $('#pav').innerHTML='<span>'+esc((S.av.name||'B')[0])+'</span>';
   $('#pstat').textContent=`${season().l} · ${S.items.filter(i=>!i.wish).length} peças · ${S.looks.length} looks`;
